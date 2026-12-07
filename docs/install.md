@@ -12,7 +12,7 @@ If you already have a working tracker, use a spare receiver and separate test co
    https://espressif.github.io/arduino-esp32/package_esp32_index.json
    ```
 
-2. In **Boards Manager**, find **esp32 by Espressif Systems** and install **3.0.7**. Select **Tools → Board → esp32 → ESP32 Dev Module** for the ESP32-WROOM-32 DevKit V1 and select the port that appears when you plug it in.
+2. In **Boards Manager**, find **esp32 by Espressif Systems** and install **3.0.7**. Select **Tools → Board → esp32 → ESP32 Dev Module** for a 4 MB ESP32-WROOM-32 DevKit V1. In **Tools**, set **Flash Size → 4MB** and **Partition Scheme → No OTA (2MB APP/2MB SPIFFS)**. Select the port that appears when you plug in the board. Changing the flash partition layout can affect existing data on the board, so use a spare receiver.
 3. Open `firmware/openrid_receiver/openrid_receiver.ino` from the extracted archive. Click **Verify**, then **Upload**. If upload stalls on **Connecting**, close Serial Monitor and hold **BOOT** until the upload begins. Use the board's **EN/RESET** button after upload if the sketch does not start.
 4. Open **Serial Monitor** at **115200 baud**, then reset the board. Look for a JSON line with `"type":"status"` and the receiver-ready message. Close Serial Monitor and unplug the board before moving it to Proxmox. The ready line verifies serial output. Wi-Fi and BLE reception require a separate radio test.
 
@@ -35,7 +35,7 @@ See [Arduino CLI build profiles](https://docs.arduino.cc/arduino-cli/sketch-proj
 
 ### Create the container and attach the serial port
 
-1. Download a Debian 12 or newer container template in Proxmox. Use **Create CT** to make a fresh, unprivileged container. Two cores, 1 GiB RAM and 16 GiB storage are reasonable starting values. Attach its network to your LAN bridge and configure DHCP or your usual static networking. Installation requires Python 3.11 or later, systemd, DNS and outbound access to Debian package servers and [PyPI](https://pypi.org/). Start the container.
+1. Download a Debian 12 or newer container template in Proxmox. Use **Create CT** to make a fresh, unprivileged container. Two cores, 1 GiB RAM and 16 GiB storage are reasonable starting values. Attach its network to your LAN bridge and configure DHCP or your usual static networking. Installation requires CPython 3.11–3.14 on 64-bit x86 or ARM Linux, systemd, DNS and outbound access to Debian package servers and [PyPI](https://pypi.org/). Start the container.
 2. Plug the flashed ESP32 into the Proxmox host. In the **Proxmox host shell**, list serial devices. If several are present, compare the list before and after unplugging only the spare board. A `by-id` link identifies the adapter when available. A `by-path` link identifies the physical USB port.
 
    ```sh

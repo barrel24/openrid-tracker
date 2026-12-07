@@ -1,6 +1,6 @@
 profiles:
   esp32-wroom:
-    fqbn: esp32:esp32:esp32
+    fqbn: esp32:esp32:esp32:FlashSize=4M,PartitionScheme=no_ota
     platforms:
       - platform: esp32:esp32 (3.0.7)
         platform_index_url: https://espressif.github.io/arduino-esp32/package_esp32_index.json

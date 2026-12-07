@@ -10,7 +10,7 @@ OpenRID Tracker's original source is source-available under the [PolyForm Noncom
 
 ## Quick start
 
-1. Use an ESP32-WROOM-32 development board with a USB data cable. Install Arduino IDE and Espressif ESP32 board package **3.0.7**. Open `firmware/openrid_receiver/openrid_receiver.ino`, select ESP32 Dev Module and the correct port, compile and upload. Serial monitor at 115200 should show the receiver ready message. Close the monitor before connecting the backend.
+1. Use a 4 MB ESP32-WROOM-32 development board with a USB data cable. Install Arduino IDE and Espressif ESP32 board package **3.0.7**. Open `firmware/openrid_receiver/openrid_receiver.ino`, select **ESP32 Dev Module**, **4 MB** flash and **No OTA (2MB APP/2MB SPIFFS)**, then select the USB port, verify, and upload. Serial Monitor at 115200 baud should show the ready message.
 2. On the Linux test host, use `ls -l /dev/serial/by-id/ /dev/serial/by-path/` to identify the receiver. Run `sudo bash install.sh /dev/serial/by-id/DEVICE`, substituting the reported path. The installer requires internet access and a Debian-based system running systemd.
 3. Open `http://127.0.0.1:8080` on the Linux host. From another machine with SSH access, run `ssh -N -L 8080:127.0.0.1:8080 user@receiver-host` and open the same URL on that machine. Retrieve the generated password with `sudo grep DRONE_ADMIN_PASSWORD /etc/openrid-tracker.env`.
 4. Configure receiver coordinates and optional MQTT in Settings. To change the timezone, set `DRONE_TIMEZONE` to an IANA timezone in `/etc/openrid-tracker.env` and restart with `sudo systemctl restart openrid-tracker`.

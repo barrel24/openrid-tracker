@@ -13,8 +13,8 @@ if [[ ! -c $serial ]]; then
 fi
 apt-get update
 apt-get install -y python3 python3-venv ca-certificates curl tzdata
-python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' ||
-    { echo 'OpenRID requires Python 3.11 or later. Use a current Debian or Ubuntu release.'; exit 1; }
+python3 -c 'import platform,sys; sys.exit(not ((3,11) <= sys.version_info[:2] <= (3,14) and platform.machine() in ("x86_64","aarch64")))' ||
+    { echo 'OpenRID requires CPython 3.11–3.14 on 64-bit x86 or ARM Linux.'; exit 1; }
 if getent passwd openrid >/dev/null || getent group openrid >/dev/null; then
     echo 'Existing openrid account or group. Verify it before attempting a repair.'
     exit 1
@@ -26,7 +26,7 @@ install -d -o openrid -g openrid -m 0700 /var/lib/openrid-tracker
 cp main.py aircraft_register.py session_security.py requirements.txt /opt/openrid-tracker/
 cp -r static /opt/openrid-tracker/
 python3 -m venv /opt/openrid-tracker/venv
-/opt/openrid-tracker/venv/bin/pip install --only-binary=:all: -r requirements.txt
+/opt/openrid-tracker/venv/bin/pip --isolated install --require-hashes --only-binary=:all: -r requirements.txt
 umask 077
 python3 - "$serial" <<'PYENV'
 import secrets
