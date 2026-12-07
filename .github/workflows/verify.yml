@@ -61,3 +61,17 @@ jobs:
               sleep 1
           done
           exit 1
+  home-assistant:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip --isolated install --require-hashes --only-binary=:all: -r requirements.txt
+          sudo apt-get update
+          sudo apt-get install -y mosquitto
+      - run: python -B tests/check_home_assistant.py
