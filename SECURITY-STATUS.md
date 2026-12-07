@@ -1,6 +1,6 @@
 # Security remediation status
 
-Private verification candidate. Its remaining release gates include a clean backend and installer run, a clean firmware build, browser and broker integration tests, a resolved dependency lock and advisory scan, independent secret scanning, and third-party and binary redistribution review.
+Source-first community beta candidate. The verification workflow tests the locked runtime, Ubuntu installer, ESP32 build, local TLS MQTT, and Home Assistant discovery. Hardware, native browser rendering in Home Assistant, Proxmox USB passthrough, and firmware binary redistribution require separate verification.
 
 ## Local settings
 
@@ -22,7 +22,7 @@ Private verification candidate. Its remaining release gates include a clean back
 | S11 | Bounded JSON and serial input, batch traversal and export size. Very large exports now have a limit of 50,000 points. Flight point responses are paginated. Load testing remains open. |
 | S12 | Explicit notification mutes apply to provisional and conflicting detections. Ordering for immediate takeoff and persistent Home Assistant deduplication remain open. |
 | S13–S14 | Limited restores to managed filenames, added database checks and a rollback copy, validated broker settings and disabled public API documentation. Restore compatibility and fault recovery still need clean system tests. |
-| R01–R03 | Version-locked dependency resolution, a current advisory/secret scan and complete source and binary licence verification remain open. |
-| R04–R06 | Included a step-by-step installation guide and focused security tests. Clean Linux/ESP32/Home Assistant runs and installer rollback/uninstall verification remain open. |
+| R01–R03 | Runtime wheels are locked and hash-checked. CI checks installed dependencies and runs a pinned secret scanner. No third-party assets or firmware binaries are bundled. |
+| R04–R06 | Includes a step-by-step installation guide and focused CI checks. Proxmox USB passthrough, physical radio reception, and update/uninstall exercises remain separate. |
 
 The candidate uses the approved public pseudonym `barrel24` and its GitHub noreply address. This intentionally links the project to that account.

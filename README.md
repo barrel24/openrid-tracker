@@ -52,4 +52,4 @@ Receiver coverage targets 2.4 GHz Wi-Fi Beacon Remote ID and legacy BLE service 
 
 ## Release status
 
-Candidate for private review. Firmware compilation, hardware tests, full installer execution, broker integration and browser tests are pending. The firmware redistribution audit remains open.
+Source-first community beta candidate. See the [verification workflow](.github/workflows/verify.yml) for firmware compilation, software tests, dependency and secret checks, clean Ubuntu installation, MQTT TLS and Home Assistant discovery. Physical receiver and USB passthrough coverage depends on the installation. Firmware binaries are excluded.

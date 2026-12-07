@@ -13,7 +13,7 @@ from urllib.request import HTTPCookieProcessor, Request, build_opener
 
 from check_live_mqtt import available_port, connect_socket, process, wait_for
 
-IMAGE = 'ghcr.io/home-assistant/home-assistant:2026.12.0'
+IMAGE = 'ghcr.io/home-assistant/home-assistant:2026.12.0@sha256:c9919da0a62f34530d1c640e15c4ec145e86360e22c30d6c55fb59304824f6b6'
 
 
 def request(opener, url, data=None, headers=None):
@@ -103,6 +103,11 @@ lovelace:
             raise
         finally:
             subprocess.run(['docker','rm','--force',container],stdout=subprocess.DEVNULL,check=False)
+            # The image writes its temporary config as root. Return ownership
+            # after it stops so the runner can remove the generated credentials.
+            subprocess.run(['docker','run','--rm','--network','none',
+                            '--volume',f'{config_dir}:/config','--entrypoint','chown',IMAGE,
+                            '-R',f'{os.getuid()}:{os.getgid()}','/config'],check=True)
     print('Home Assistant discovered the dashboard sensor, received a synthetic live position, and served its map module.')
 
 
