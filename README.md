@@ -1,6 +1,6 @@
 # OpenRID Tracker — release candidate
 
-Local passive Remote ID receiver and tracking dashboard. ESP32 Wi-Fi/BLE receiver sends JSON over USB to a Python/SQLite server. The browser uses local scripts. MQTT and external map tiles are optional. Home assistant incorperation is optional
+Local passive Remote ID receiver and tracking dashboard. ESP32 Wi-Fi/BLE receiver sends JSON over USB to a Python/SQLite server. The browser uses local scripts. MQTT and external map tiles are optional. Home assistant incorporation is optional
 
 See [step-by-step installation](docs/install.md) and [security and verification status](SECURITY-STATUS.md).
 
