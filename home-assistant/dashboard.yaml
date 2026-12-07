@@ -1,0 +1,20 @@
+views:
+  - title: Drone tracker
+    cards:
+      - type: custom:openrid-map
+        entity: sensor.drone_tracker_live_aircraft
+        tiles: false
+      - type: entities
+        title: Latest detection
+        entities:
+          - sensor.drone_tracker_latest_height
+          - sensor.drone_tracker_latest_speed
+          - sensor.drone_tracker_latest_heading
+          - sensor.drone_tracker_latest_rssi
+          - sensor.drone_tracker_latest_gps
+      - type: entities
+        title: Live activity
+        entities:
+          - sensor.drone_tracker_live_aircraft
+          - sensor.drone_tracker_active_detections
+          - sensor.drone_tracker_airborne_aircraft

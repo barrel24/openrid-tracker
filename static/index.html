@@ -1,0 +1,227 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Drone Detection & Tracking</title>
+<link rel="stylesheet" href="/static/vendor/leaflet.css"><style>
+:root{--bg:#0b1220;--panel:#111c2e;--line:#25344b;--text:#e8eef8;--muted:#9aabc2;--accent:#61dafb;--green:#47d18c;--red:#ff6978}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px system-ui,Segoe UI,Arial}header{height:58px;padding:0 18px;display:flex;align-items:center;justify-content:space-between;background:#111b2b;border-bottom:1px solid var(--line)}h1{font-size:17px;margin:0}button,select,input{background:#19263a;color:var(--text);border:1px solid #354761;border-radius:6px;padding:8px 10px}button{cursor:pointer}button:hover{border-color:var(--accent)}.wrap{padding:14px;max-width:1600px;margin:auto}.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:10px}.card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:12px}.metric{font-size:23px;font-weight:700}.label{color:var(--muted);font-size:12px}.layout{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(300px,1fr);gap:10px}.mapbox{height:54vh;min-height:360px;border-radius:7px;overflow:hidden}#map{height:100%;background:#19263a}.row{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin:8px 0}.panel h2{font-size:15px;margin:0 0 8px}.list{max-height:48vh;overflow:auto}.flight{padding:9px;border-bottom:1px solid var(--line);cursor:pointer}.flight:hover,.flight.selected{background:#1b2c45}.flight strong{display:block}.pill{font-size:10px;border-radius:12px;padding:3px 7px;background:#22344c;color:#c5d4e9}.ok{color:var(--green)}.bad{color:var(--red)}.charts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}.chart{height:180px}.chart canvas{width:100%;height:145px}.tabs{display:flex;gap:6px;margin-bottom:10px}.tab.active{background:#1b4961}.hidden{display:none!important}.modal{position:fixed;inset:0;background:#000b;display:grid;place-items:center;z-index:1000}.modal>div{width:min(400px,92vw);background:var(--panel);padding:20px;border:1px solid var(--line);border-radius:10px}.modal input{width:100%;margin:6px 0}.small{font-size:11px;color:var(--muted)}#playbar{display:flex;align-items:center;gap:6px}input[type=range]{padding:0;flex:1}.timeline{font-size:11px;color:var(--muted)}.danger{color:#ff9aa4}@media(max-width:850px){.layout{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,1fr)}.charts{grid-template-columns:1fr}.mapbox{height:48vh;min-height:320px}.list{max-height:28vh}}
+</style></head><body data-external-tiles="OPENRID_TILE_SETTING"><header><h1>🛩 Drone Detection &amp; Tracking <span class="pill">Remote ID</span></h1><div><span id="recv" class="small">Receiver checking…</span> <button id="openLogin">Admin login</button></div></header>
+<main class="wrap"><div class="metrics"><div class="card"><div class="label">Active detections</div><div id="active" class="metric">—</div></div><div class="card"><div class="label">Recorded detections</div><div id="flightsN" class="metric">—</div></div><div class="card"><div class="label">Airborne aircraft</div><div id="pointsN" class="metric">—</div></div><div class="card"><div class="label">Serial receiver</div><div id="serial" class="metric">—</div></div></div>
+<div class="tabs"><button class="tab active" data-tab="live">Live map</button><button class="tab" data-tab="history">History &amp; statistics</button><button class="tab" data-tab="register">Aircraft register</button><button class="tab" data-tab="settings">Settings &amp; backups</button></div>
+<section id="live" class="tabpage"><div class="layout"><div class="panel"><div class="row"><select id="layer"><option value="street">Street map</option><option value="satellite">Satellite</option><option value="hybrid">Hybrid</option></select><button id="fitTracksButton">Fit tracks</button><span class="small"><span style="color:#ff6978">● New</span> · <span style="color:#ffba49">● Returning</span> · <span style="color:#61dafb">● Known</span> · <span style="color:#47d18c">● Own</span> · <span style="color:#b4bdd0">● Unresolved</span></span></div><div class="mapbox"><div id="map"></div></div><div class="row" id="playbar"><button id="playBtn">▶ Play</button><input type="range" id="timeline" min="0" max="0" value="0"><select id="speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select><span class="timeline" id="playtime">Select a flight to replay</span></div></div>
+<div class="panel"><div class="row"><h2 style="margin:0">Detected aircraft</h2><input id="search" placeholder="Search UAS ID / protocol" style="margin-left:auto;max-width:190px"></div><div id="flightList" class="list"></div>
+    <div style="margin-top:16px;border-top:1px solid var(--line);padding-top:12px">
+      <h2>Latest detection</h2>
+      <div id="latestDetection">Waiting for telemetry...</div>
+    </div></div></div>
+<div class="charts"><div class="panel chart"><h2>Reported height (ft)</h2><canvas id="altChart"></canvas></div><div class="panel chart"><h2>Ground speed (m/s)</h2><canvas id="speedChart"></canvas></div><div class="panel chart"><h2>Signal strength (dBm)</h2><canvas id="rssiChart"></canvas></div></div></section>
+<section id="history" class="tabpage hidden"><div class="row"><button id="refreshStatistics">Refresh statistics</button><a href="/api/export/csv/all" target="_blank"><button>Export CSV</button></a><a href="/api/export/kml/all" target="_blank"><button>Export KML</button></a><a href="/api/export/geojson/all" target="_blank"><button>Export GeoJSON</button></a></div><div class="layout"><div class="panel"><h2>Historical detection activity</h2><canvas id="dailyChart" style="height:260px"></canvas></div><div class="panel"><h2>Detection heatmap</h2><div id="heatmap" style="height:290px"></div></div></div></section>
+
+<section id="register" class="tabpage hidden">
+  <div class="layout">
+    <div class="panel">
+      <div class="row"><label>Find aircraft <input id="aircraftSearch" type="search" placeholder="Name or reported ID"></label></div>
+      <div id="aircraftList" class="list"></div>
+      <div id="aircraftPages" class="row"></div>
+    </div>
+    <div class="panel" id="aircraftProfile">Select an aircraft to see its profile and flight history.</div>
+  </div>
+  <div class="panel" style="margin-top:10px">
+    <h2>Notification defaults</h2>
+    <form id="aircraftDefaults"></form>
+  </div>
+</section>
+<section id="settings" class="tabpage hidden"><div class="layout"><div class="panel"><h2>Receiver, map and data settings</h2><form id="settingsForm"><div class="row"><label>Receiver name <input name="receiver_name"></label></div><div class="row"><label>Latitude <input name="receiver_lat" type="number" step="any"></label><label>Longitude <input name="receiver_lon" type="number" step="any"></label></div><div class="small">Leave both blank to omit receiver location. Coordinates are not aircraft operator location.</div><div class="row"><label>Distance rings (m, comma separated) <input name="rings_km"></label></div><div class="row"><label>Retention days <input name="retention_days" type="number" min="1"></label></div><h2>MQTT and Home Assistant discovery</h2><p class="small">Set the MQTT password in the service environment.</p><p id="mqttNamespace" class="small"></p><div class="row"><label>Broker host <input name="mqtt_host"></label><label>Port <input name="mqtt_port" type="number"></label></div><div class="row"><label>Username <input name="mqtt_user"></label></div><div class="row"><label>Topic prefix <input name="mqtt_topic"></label></div><button type="submit">Save settings</button><span id="saveMsg" class="small"></span></form></div><div class="panel"><h2>Database backups</h2><div class="row"><button id="createBackup">Create backup now</button></div><div id="backups"></div><div class="small danger">Restoring replaces the current database. Create a backup before restoring.</div></div></div><div class="panel" style="margin-top:10px"><h2>Receivers</h2><div id="receivers"></div><p class="small">Receiver schema supports additional nodes; the current serial source is receiver-1.</p></div></section>
+<p class="small">Broadcast aircraft and operator identifiers are stored locally. Operator coordinates are not stored. Map backgrounds require internet access.</p></main>
+<div id="login" class="modal hidden"><div><h2>Sign in</h2><p class="small">Local account for the receiver dashboard.</p><input id="password" type="password" placeholder="Password"><button id="signIn">Sign in</button><p id="loginErr" class="danger"></p></div></div>
+<script src="/static/vendor/leaflet.js"></script><script src="/static/vendor/leaflet-heat.js"></script><script src="/static/vendor/chart.umd.min.js"></script><script nonce="OPENRID_SCRIPT_NONCE">
+let map,heatMap,layerObj={},activeLayers={},trackLayers={},ringLayers=[],didCenterReceiver=false,currentFlight=null,playTimer=null,playIndex=0,playSpeed=1,statsTimer=null;const charts={};
+async function api(path,opt={}){let r=await fetch(path,{credentials:'same-origin',headers:{'Content-Type':'application/json',...(opt.headers||{})},...opt});if(r.status===401){document.getElementById('login').classList.remove('hidden');throw Error('auth')}if(!r.ok)throw Error((await r.json()).detail||r.statusText);return r.json()}
+async function boot(){let a=await fetch('/api/auth').then(r=>r.json());if(!a.authenticated){document.getElementById('login').classList.remove('hidden');return;}document.getElementById('login').classList.add('hidden');initMap();await loadState();await loadFlights();await loadSettings();setInterval(loadState,3000);setInterval(loadFlights,7000)}
+async function login(){try{await api('/api/login',{method:'POST',body:JSON.stringify({password:document.getElementById('password').value})});document.getElementById('loginErr').textContent='';boot()}catch(e){document.getElementById('loginErr').textContent='Sign-in failed'}}async function logout(){await fetch('/api/logout',{method:'POST'});location.reload()}
+function initMap(){if(map)return;if(!window.L){document.getElementById('map').textContent='Install the optional local map assets to enable maps.';return;}map=L.map('map').setView([0,0],2);layerObj.street=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});layerObj.sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri'});layerObj.labels=L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19});setLayer('street')}
+function setLayer(v){if(!map||document.body.dataset.externalTiles!=='yes')return;Object.values(activeLayers).forEach(x=>map.removeLayer(x));activeLayers={};if(v==='hybrid'){activeLayers.s=layerObj.sat.addTo(map);activeLayers.l=layerObj.labels.addTo(map)}else activeLayers[v==='satellite'?'sat':'street']=layerObj[v==='satellite'?'sat':'street'].addTo(map)}
+function renderLatestDetection(s){
+      const rows = [
+        ['Aircraft name',s.latest_aircraft_name],
+        ['Aircraft serial number',s.latest_serial_number],
+        ['Operator ID',s.latest_operator_id],
+        ['Broadcast UAS ID',s.latest_aircraft],
+        ['Classification',s.latest_aircraft_classification],
+        ['Operational status',s.latest_status],
+        ['Reported height',s.latest_height!=null
+          ? s.latest_height+' ft':'Unavailable'],
+        ['Heading',s.latest_heading!=null
+          ? s.latest_heading+'° '+s.latest_heading_direction:'Unavailable'],
+        ['Ground speed',s.latest_speed!=null
+          ? s.latest_speed+' m/s':'Unavailable'],
+        ['Latitude',s.latest_latitude!=null
+          ? Number(s.latest_latitude).toFixed(7):'Unavailable'],
+        ['Longitude',s.latest_longitude!=null
+          ? Number(s.latest_longitude).toFixed(7):'Unavailable'],
+        ['GPS status',s.latest_gps],
+        ['Protocol',s.latest_protocol],
+        ['Signal strength',s.latest_rssi!=null
+          ? s.latest_rssi+' dBm':'Unavailable'],
+        ['Last detected',s.latest_detection
+          ? new Date(s.latest_detection).toLocaleString():'Unavailable']
+      ];
+      const panel=document.getElementById('latestDetection');
+      panel.replaceChildren();
+      for(const [label,value] of rows){
+        const row=document.createElement('div');
+        row.style.cssText='display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)';
+        const left=document.createElement('span');
+        left.className='label';
+        left.textContent=label;
+        const right=document.createElement('span');
+        right.style.cssText='text-align:right;overflow-wrap:anywhere;min-width:0';
+        right.textContent=value??'Unavailable';
+        row.append(left,right);
+        panel.appendChild(row);
+      }
+    }
+    async function loadState(){try{let s=await api('/api/state');renderLatestDetection(s);document.getElementById('active').textContent=s.active_flights;document.getElementById('flightsN').textContent=s.total_flights;document.getElementById('pointsN').textContent=s.active_airborne??0;let r=s.receiver;document.getElementById('serial').textContent=r.connected?'ONLINE':'OFFLINE';document.getElementById('serial').className='metric '+(r.connected?'ok':'bad');document.getElementById('recv').textContent='Serial: '+(r.connected?'connected':'disconnected')+(r.last_seen?' · last data '+new Date(r.last_seen).toLocaleTimeString():'');document.getElementById('recv').className=r.connected?'ok':'bad';drawRings(s.receivers,s.settings.rings_km)}catch(e){}}
+function drawRings(receivers,radii){if(!map)return;ringLayers.forEach(x=>map.removeLayer(x));ringLayers=[];for(const r of receivers||[]){if(r.lat==null||r.lon==null)continue;if(r.id==='receiver-1'&&!didCenterReceiver){map.setView([r.lat,r.lon],12);didCenterReceiver=true}ringLayers.push(L.circleMarker([r.lat,r.lon],{radius:5,color:'#61dafb'}).bindPopup(esc(r.name)).addTo(map));for(const km of radii||[])ringLayers.push(L.circle([r.lat,r.lon],{radius:Number(km)*1000,color:'#61dafb',weight:1,fill:false,dashArray:'5 5'}).bindTooltip(Math.round(Number(km)*1000)+' m').addTo(map))}}
+async function loadFlights(){if(document.getElementById('login').classList.contains('hidden')===false)return;try{let q=encodeURIComponent(document.getElementById('search').value||'');let a=await api('/api/flights?q='+q);let el=document.getElementById('flightList');el.innerHTML=a.map(f=>`<div class="flight ${f.id===currentFlight?'selected':''}" data-flight="${esc(f.id)}"><strong>${esc(f.aircraft_name||f.uas_id||'Unknown UAS')} <span class="pill">${esc(f.protocol||'Remote ID')}</span> ${f.active?'<span class="pill ok">LIVE</span>':''}</strong><div class="small">${new Date(f.first_seen).toLocaleString()} · ${f.active?esc(f.operational_state||'unknown'):'Inactive'} · ${f.position_available===0?'GPS unavailable':f.lat!=null?'GPS available':'No GPS'} · ${f.points} positions · RSSI ${f.rssi??'—'} dBm</div></div>`).join('')||'<p class="small">No detections recorded yet.</p>';el.querySelectorAll('[data-flight]').forEach(row=>row.onclick=()=>selectFlight(row.dataset.flight));if(!map)return;const live=new Set(a.filter(f=>f.active&&f.lat!=null&&f.lon!=null).map(f=>'m'+f.id));for(const k of Object.keys(trackLayers)){if(k.startsWith('m')&&!live.has(k)){map.removeLayer(trackLayers[k]);delete trackLayers[k]}}for(const f of a){if(f.active&&f.lat!=null&&f.lon!=null)drawLatest(f)}}catch(e){}}
+function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function drawLatest(f){let p=[f.lat,f.lon],m=trackLayers['m'+f.id];if(!m){m=L.circleMarker(p,{radius:7,color:aircraftColors[f.classification]||aircraftColors.unresolved,weight:2,fillOpacity:.8}).addTo(map);trackLayers['m'+f.id]=m}else m.setLatLng(p);m.setStyle({color:aircraftColors[f.classification]||aircraftColors.unresolved});m.bindPopup(`<b>${esc(f.aircraft_name||f.uas_id||'Unknown UAS')}</b><br>${esc(f.classification||'unresolved')} · ${esc(f.operational_state)}<br>Reported height: ${f.latest_height != null ? Math.round(f.latest_height * 3.28084) + ' ft' : 'Unavailable'}<br>Aircraft serial number: ${esc(f.reported_id_type===1?f.uas_id||'Not received':'Not received')}
+    <br>Operator ID: ${esc(f.operator_id||'Not received')}
+    <br>Broadcast UAS ID: ${esc(f.uas_id||'Not received')}
+    <br>Speed: ${f.latest_speed!=null?Number(f.latest_speed).toFixed(1)+' m/s':'Unavailable'}
+    <br>Heading: ${f.latest_heading!=null&&f.latest_heading>=0&&f.latest_heading<360?f.latest_heading+'°':'Unavailable'}
+    <br>Latitude: ${Number(f.lat).toFixed(7)}
+    <br>Longitude: ${Number(f.lon).toFixed(7)}<br>RSSI: ${f.rssi??'—'} dBm`)}
+async function selectFlight(id){if(!map)return;try{let d=await api('/api/flights/'+id);currentFlight=id;let p=d.points;let coords=p.filter(x=>x.lat!=null).map(x=>[x.lat,x.lon]);if(trackLayers['line'+id])map.removeLayer(trackLayers['line'+id]);trackLayers['line'+id]=L.polyline(coords,{color:'#61dafb',weight:3}).addTo(map);if(coords.length)map.fitBounds(trackLayers['line'+id].getBounds().pad(.15));makeChart('altChart','Height (ft)',p.map(x=>x.height_agl != null ? x.height_agl * 3.28084 : null));makeChart('speedChart','Speed (m/s)',p.map(x=>x.speed!=null?x.speed:null));makeChart('rssiChart','rssi',p.map(x=>x.rssi));document.getElementById('timeline').max=Math.max(p.length-1,0);document.getElementById('timeline').value=0;playIndex=0;document.getElementById('playtime').textContent=p.length?`${p.length} positions · ${new Date(p[0].ts).toLocaleTimeString()}`:'No positions recorded';window.playPoints=p;loadFlights()}catch(e){}}
+function makeChart(id,label,data){if(!window.Chart)return;if(charts[id])charts[id].destroy();charts[id]=new Chart(document.getElementById(id),{type:'line',data:{labels:data.map((_,i)=>i+1),datasets:[{label,data,borderColor:'#61dafb',pointRadius:1,tension:.2,spanGaps:true}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{display:false},y:{ticks:{color:'#9aabc2'},grid:{color:'#25344b'}}}}})}
+function setSpeed(s){playSpeed=Number(s);if(playTimer){clearInterval(playTimer);playTimer=null;togglePlay()}}function togglePlay(){let p=window.playPoints||[];if(!p.length)return;if(playTimer){clearInterval(playTimer);playTimer=null;document.getElementById('playBtn').textContent='▶ Play';return}document.getElementById('playBtn').textContent='⏸ Pause';playTimer=setInterval(()=>{playIndex+=1;if(playIndex>=p.length){togglePlay();return}scrub(playIndex)},Math.max(80,500/playSpeed))}
+function scrub(v){let p=window.playPoints||[];playIndex=Number(v);document.getElementById('timeline').value=playIndex;let q=p[playIndex];if(!q)return;document.getElementById('playtime').textContent=`${playIndex+1}/${p.length} · ${new Date(q.ts).toLocaleTimeString()}`;if(q.lat!=null){let marker=trackLayers['play'];if(!marker)trackLayers.play=L.circleMarker([q.lat,q.lon],{radius:9,color:'#ff6978'}).addTo(map);else marker.setLatLng([q.lat,q.lon]);map.panTo([q.lat,q.lon])}}
+function fitTracks(){if(!map)return;let pts=Object.keys(trackLayers).filter(k=>k.startsWith('m')).map(k=>trackLayers[k].getLatLng());if(pts.length)map.fitBounds(L.latLngBounds(pts).pad(.15))}
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.tabpage').forEach(x=>x.classList.toggle('hidden',x.id!==b.dataset.tab));if(b.dataset.tab==='history'){setTimeout(()=>{if(heatMap)heatMap.invalidateSize();loadStats()},100)}if(b.dataset.tab==='settings')loadSettings();if(b.dataset.tab==='register'){loadAircraft();loadAircraftDefaults()}});
+async function loadStats(){if(!window.L||!window.Chart||!L.heatLayer)return;try{let d=await api('/api/statistics');if(charts.dailyChart)charts.dailyChart.destroy();charts.dailyChart=new Chart(document.getElementById('dailyChart'),{type:'bar',data:{labels:d.daily.map(x=>x.day),datasets:[{label:'Detections',data:d.daily.map(x=>x.flights),backgroundColor:'#61dafb'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#9aabc2'}},y:{ticks:{color:'#9aabc2'},grid:{color:'#25344b'}}}}});if(!heatMap){heatMap=L.map('heatmap').setView([0,0],2);document.body.dataset.externalTiles==='yes'&&layerObj.street.addTo(heatMap)}if(window.hm)heatMap.removeLayer(window.hm);window.hm=L.heatLayer(d.heatmap.map(x=>[x.lat,x.lon,Math.min(x.weight,20)]),{radius:22,blur:16}).addTo(heatMap);if(d.heatmap.length)heatMap.fitBounds(L.latLngBounds(d.heatmap.map(x=>[x.lat,x.lon])).pad(.1))}catch(e){}}
+async function loadSettings(){try{let d=await api('/api/settings');document.getElementById("mqttNamespace").textContent="MQTT namespace "+d.mqtt_namespace;d={mqtt_port:8883,mqtt_topic:"drone-tracker",...d,...d.mqtt};let f=document.getElementById('settingsForm');for(const k of ['receiver_name','receiver_lat','receiver_lon','retention_days','mqtt_host','mqtt_port','mqtt_user','mqtt_topic'])f.elements[k].value=d[k]??'';f.elements.rings_km.value=(d.rings_km||[]).map(x=>Math.round(x*1000)).join(',');document.getElementById('receivers').textContent=d.receivers?JSON.stringify(d.receivers):'';let b=await api('/api/backups');document.getElementById('backups').innerHTML=b.map(x=>`<div class="row"><span>${esc(x.name)} · ${(x.size/1024).toFixed(1)} KB</span><button data-backup="${esc(x.name)}">Restore</button></div>`).join('')||'<p class="small">No backups yet.</p>';document.querySelectorAll('[data-backup]').forEach(b=>b.onclick=()=>restore(b.dataset.backup))}catch(e){}}
+document.getElementById('settingsForm').onsubmit=async e=>{e.preventDefault();let f=e.target;let payload={receiver_name:f.elements.receiver_name.value,receiver_lat:f.elements.receiver_lat.value===''?null:Number(f.elements.receiver_lat.value),receiver_lon:f.elements.receiver_lon.value===''?null:Number(f.elements.receiver_lon.value),rings_km:f.elements.rings_km.value.split(',').map(Number).filter(Number.isFinite).map(x=>x/1000),retention_days:Number(f.elements.retention_days.value),mqtt_host:f.elements.mqtt_host.value,mqtt_port:Number(f.elements.mqtt_port.value),mqtt_user:f.elements.mqtt_user.value,mqtt_topic:f.elements.mqtt_topic.value};try{await api('/api/settings',{method:'PUT',body:JSON.stringify(payload)});document.getElementById('saveMsg').textContent='Saved';setTimeout(()=>document.getElementById('saveMsg').textContent='',2500)}catch(x){document.getElementById('saveMsg').textContent=x.message}};
+async function backup(){await api('/api/backup',{method:'POST'});loadSettings()}async function restore(name){if(!confirm('Restore '+name+'? Current data will be replaced.'))return;await api('/api/restore/'+encodeURIComponent(name),{method:'POST'});alert('Database restored');location.reload()}
+const aircraftColors={new:'#ff6978',returning:'#ffba49',known:'#61dafb',own:'#47d18c',unresolved:'#b4bdd0'};
+const classNames={new:'New',returning:'Returning',known:'Known',own:'Own'};
+const dateLabel=v=>v?new Date(v).toLocaleString():'—';
+let aircraftOffset=0, listRequest=0, profileRequest=0;
+const searchAircraft=document.getElementById('aircraftSearch');
+searchAircraft.oninput=()=>{aircraftOffset=0;loadAircraft()};
+
+async function loadAircraft(){
+  const list=document.getElementById('aircraftList');
+  const request=++listRequest;
+  try{
+    const q=encodeURIComponent(searchAircraft.value);
+    const rows=await api('/api/aircraft?q='+q+'&limit=51&offset='+aircraftOffset);
+    if(request!==listRequest)return;
+    list.innerHTML=rows.slice(0,50).map(a=>
+      `<div class="row"><button data-aircraft="${esc(a.id)}">${esc(a.name||a.serial||'Unidentified aircraft')}</button>
+      <span>${esc(classNames[a.profile_class]||'Unassigned')} · ${a.detections} detections · ${a.flights} flights${a.conflict?' · Identity conflict':''}</span></div>`
+    ).join('')||'No aircraft found.';
+    list.querySelectorAll('button').forEach(b=>b.onclick=()=>loadAircraftProfile(b.dataset.aircraft));
+    const pages=document.getElementById('aircraftPages');
+    pages.innerHTML=(aircraftOffset?'<button data-step="-50">Previous</button>':'')+
+      (rows.length>50?'<button data-step="50">Next</button>':'');
+    pages.querySelectorAll('button').forEach(b=>b.onclick=()=>{aircraftOffset+=Number(b.dataset.step);loadAircraft()});
+  }catch(e){if(request===listRequest)list.textContent=e.message}
+}
+
+function preferenceSelect(name,label,value){
+  return `<label>${label} <select name="${name}">
+    <option value="" ${value==null?'selected':''}>Use class default</option>
+    <option value="1" ${value===1?'selected':''}>On</option>
+    <option value="0" ${value===0?'selected':''}>Off</option>
+  </select></label>`;
+}
+
+async function loadAircraftProfile(id,offset=0){
+  const panel=document.getElementById('aircraftProfile');
+  const request=++profileRequest;
+  try{
+    const a=await api('/api/aircraft/'+encodeURIComponent(id)+'?offset='+offset);
+    if(request!==profileRequest)return;
+    panel.innerHTML=`<h2>${esc(a.name||a.serial||'Unidentified aircraft')}</h2>
+      <p>${a.id_type===1?'Aircraft serial number':'Reported UAS ID'}: ${esc(a.serial||'Not received')} · ID type ${a.id_type??'Unrecorded'} · ${a.aliases} hashed transmitter aliases</p>
+      ${a.conflict?'<p class="danger">One or more transmitter aliases are shared by distinct profiles.</p>':''}
+      <details><summary>Hashed transmitter history</summary>
+      <ul>${a.alias_history.map(m=>`<li><code>${esc(m.alias)}</code> · ${dateLabel(m.first_seen)} – ${dateLabel(m.last_seen)}${m.conflict?' · Conflict':''}</li>`).join('')||'<li>No aliases in this page.</li>'}</ul></details>
+      <p>First seen ${dateLabel(a.first_seen)} · Last seen ${dateLabel(a.last_seen)}</p>
+      <p>${a.detections} detections · ${a.flights} flights · ${Math.round(a.observed_flight_seconds/60)} min observed flight time</p>
+      <form>
+        <div class="row"><label>Name <input name="name" maxlength="100" value="${esc(a.name)}"></label>
+        <label>Classification <select name="profile_class">
+          <option value="">Automatic</option><option value="known" ${a.profile_class==='known'?'selected':''}>Known</option>
+          <option value="own" ${a.profile_class==='own'?'selected':''}>Own</option>
+        </select></label></div>
+        <div class="row"><label>Notes <textarea name="notes" maxlength="2000">${esc(a.notes)}</textarea></label></div>
+        <div class="row">${preferenceSelect('notify_detected','Detection alerts',a.notify_detected)}
+        ${preferenceSelect('notify_airborne','Airborne alerts',a.notify_airborne)}</div>
+        <button>Save profile</button> <span role="status"></span>
+      </form>
+      <h3>Airborne flight history</h3>
+      <ul>${a.airborne_history.map(f=>`<li>${dateLabel(f.started_at)} – ${f.ended_at?dateLabel(f.ended_at):'Active'} ${esc(f.end_reason||'')}</li>`).join('')||'<li>No flights in this page.</li>'}</ul>
+      <h3>Detection history</h3>
+      <ul>${a.detections_history.map(d=>`<li>${dateLabel(d.first_seen)} · ${esc(d.identity_match)} · Operator ID: ${esc(d.operator_id||'Not received')}
+        ${d.track_available?` <button data-track="${esc(d.id)}">View track</button>`:''}</li>`).join('')||'<li>No detections in this page.</li>'}</ul>
+      ${offset?'<button data-step="-50">Previous history</button>':''}
+      ${Math.max(a.detections,a.flights,a.aliases)>offset+50?'<button data-step="50">More history</button>':''}`;
+    panel.querySelectorAll('[data-track]').forEach(b=>b.onclick=()=>{
+      document.querySelector('[data-tab="live"]').click();
+      map?.invalidateSize();
+      selectFlight(b.dataset.track);
+    });
+    panel.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>loadAircraftProfile(id,offset+Number(b.dataset.step)));
+    panel.querySelector('form').onsubmit=async e=>{
+      e.preventDefault();
+      const form=e.target, status=form.querySelector('[role=status]');
+      const preferences=new FormData(form);
+      const payload=Object.fromEntries(preferences);
+      payload.profile_class=payload.profile_class||null;
+      for(const k of ['notify_detected','notify_airborne']){
+        payload[k]=payload[k]===''?null:payload[k]==='1';
+      }
+      try{
+        await api('/api/aircraft/'+encodeURIComponent(id),{method:'PUT',body:JSON.stringify(payload)});
+        status.textContent='Saved';
+        loadAircraft();
+        loadFlights();
+      }catch(e){status.textContent=e.message==='auth'?'Sign in, then save again.':e.message}
+    };
+  }catch(e){if(request===profileRequest)panel.textContent=e.message}
+}
+
+async function loadAircraftDefaults(){
+  const form=document.getElementById('aircraftDefaults');
+  const path='/api/aircraft-notification-preferences';
+  try{
+    const prefs=await api(path);
+    form.innerHTML='<p>Unresolved identities use the returning defaults.</p>'+
+      Object.keys(classNames).map(k=>`<fieldset class="row"><legend>${classNames[k]}</legend>
+        <label><input type="checkbox" name="${k}-detected" ${prefs[k].detected?'checked':''}> Detection alerts</label>
+        <label><input type="checkbox" name="${k}-airborne" ${prefs[k].airborne?'checked':''}> Airborne alerts</label></fieldset>`).join('')+
+      '<button>Save defaults</button> <span role="status"></span>';
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      const status=form.querySelector('[role=status]');
+      for(const k of Object.keys(classNames)){
+        prefs[k]={detected:form.elements[k+'-detected'].checked,airborne:form.elements[k+'-airborne'].checked};
+      }
+      try{
+        await api(path,{method:'PUT',body:JSON.stringify(prefs)});
+        status.textContent='Saved';
+      }catch(e){status.textContent=e.message==='auth'?'Sign in, then save again.':e.message}
+    };
+  }catch(e){form.textContent=e.message}
+}
+
+document.getElementById('openLogin').onclick=()=>document.getElementById('login').classList.remove('hidden');
+document.getElementById('layer').onchange=e=>setLayer(e.target.value);
+document.getElementById('fitTracksButton').onclick=fitTracks;
+document.getElementById('playBtn').onclick=togglePlay;
+document.getElementById('timeline').oninput=e=>scrub(e.target.value);
+document.getElementById('speed').onchange=e=>setSpeed(e.target.value);
+document.getElementById('search').oninput=loadFlights;
+document.getElementById('refreshStatistics').onclick=loadStats;
+document.getElementById('createBackup').onclick=backup;
+document.getElementById('signIn').onclick=login;
+
+boot();
+</script></body></html>

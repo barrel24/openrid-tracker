@@ -1,0 +1,17 @@
+.env
+*.env
+*.sqlite*
+*.db
+*.log
+*.bin
+*.elf
+__pycache__/
+.venv/
+backups/
+build/
+*.zip
+*.tar
+*.tar.gz
+*.o
+*.hex
+*.map

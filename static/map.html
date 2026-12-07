@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Drone Tracker Live Map</title>
+<link rel="stylesheet"
+ href="/static/vendor/leaflet.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111c2e;color:#e8eef8;font:14px system-ui}
+#map{height:100dvh;width:100%}
+#status{position:absolute;top:10px;right:10px;z-index:500;
+background:#111c2eee;padding:10px;border-radius:8px;max-width:65%}
+#controls{position:absolute;bottom:25px;left:10px;z-index:500;
+background:#111c2eee;padding:8px;border-radius:8px}
+button,select,input{padding:8px;background:#19263a;color:white;
+border:1px solid #354761;border-radius:5px}
+#login{position:absolute;inset:0;z-index:1000;background:#111c2e;
+display:none;place-items:center}
+#login form{padding:20px;max-width:90%}
+#login input{display:block;margin:12px 0;width:100%}
+</style>
+</head>
+<body data-external-tiles="OPENRID_TILE_SETTING">
+<div id="map"></div>
+<div id="status">Connecting to receiver…</div>
+<div id="controls">
+<select id="layer">
+<option value="street">Street</option>
+<option value="satellite">Satellite</option>
+<option value="hybrid">Hybrid</option>
+</select>
+<button id="fit">Fit aircraft</button><div style="margin-top:6px"><span style="color:#ff6978">● New</span> · <span style="color:#ffba49">● Returning</span> · <span style="color:#61dafb">● Known</span> · <span style="color:#47d18c">● Own</span> · <span style="color:#b4bdd0">● Unresolved</span></div>
+</div>
+<div id="login">
+<form id="loginForm">
+<h2>Drone Tracker</h2>
+<input id="password" type="password" placeholder="Tracker password"
+ autocomplete="current-password" required>
+<button>Sign in</button>
+<p id="error"></p>
+</form>
+</div>
+<script src="/static/vendor/leaflet.js"></script>
+<script nonce="OPENRID_SCRIPT_NONCE">
+if (!window.L) {
+ document.getElementById('status').textContent='Install the optional local map assets to enable this map.';
+} else {
+const map=L.map('map').setView([0,0],2);
+const street=L.tileLayer(
+ 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+ {maxZoom:19,attribution:'© OpenStreetMap'});
+const satellite=L.tileLayer(
+ 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+ {maxZoom:19,attribution:'Tiles © Esri'});
+const labels=L.tileLayer(
+ 'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+ {maxZoom:19});
+if(document.body.dataset.externalTiles==='yes')street.addTo(map);
+
+document.getElementById('layer').onchange=e=>{
+ if(document.body.dataset.externalTiles!=='yes')return;
+ [street,satellite,labels].forEach(x=>map.removeLayer(x));
+ if(e.target.value==='street')street.addTo(map);
+ else {
+   satellite.addTo(map);
+   if(e.target.value==='hybrid')labels.addTo(map);
+ }
+};
+
+const aircraft=new Map();
+const aircraftColors={new:'#ff6978',returning:'#ffba49',known:'#61dafb',own:'#47d18c',unresolved:'#b4bdd0'};
+const trails=new Map();
+const rings=L.layerGroup().addTo(map);
+let receiver=null,centered=false,ringKey='',busy=false;
+
+function esc(v){
+ return String(v??'').replace(/[&<>"']/g,c=>({
+ '&':'&amp;','<':'&lt;','>':'&gt;',
+ '"':'&quot;',"'":'&#39;'}[c]));
+}
+
+async function api(path){
+ const r=await fetch(path,{credentials:'same-origin'});
+ if(r.status===401){
+  document.getElementById('login').style.display='grid';
+  throw Error('Authentication required');
+ }
+ if(!r.ok)throw Error('Connection failed');
+ return r.json();
+}
+
+document.getElementById('loginForm').onsubmit=async e=>{
+ e.preventDefault();
+ try{
+  const r=await fetch('/api/login',{
+   method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({
+    password:document.getElementById('password').value
+   })
+  });
+  if(!r.ok)throw Error('Sign-in failed');
+  document.getElementById('password').value='';
+  document.getElementById('login').style.display='none';
+  refresh();
+ }catch(e){document.getElementById('error').textContent=e.message}
+};
+
+function distanceBearing(lat,lon){
+ if(!receiver)return '';
+ const rad=Math.PI/180;
+ const a=receiver[0]*rad,b=lat*rad;
+ const dl=(lon-receiver[1])*rad;
+ const h=Math.sin((b-a)/2)**2+
+ Math.cos(a)*Math.cos(b)*Math.sin(dl/2)**2;
+ const distance=6371000*2*Math.asin(Math.sqrt(Math.min(1,h)));
+ const bearing=(Math.atan2(
+ Math.sin(dl)*Math.cos(b),
+ Math.cos(a)*Math.sin(b)-Math.sin(a)*Math.cos(b)*Math.cos(dl)
+ )/rad+360)%360;
+ return '<br>Range: '+Math.round(distance)+' m'
+ +'<br>Bearing: '+Math.round(bearing)+'°';
+}
+
+async function refresh(){
+ if(busy)return;
+ busy=true;
+ try{
+  const [state,flights]=await Promise.all([
+   api('/api/state'),api('/api/flights?limit=1000')
+  ]);
+
+  const r=state.receivers.find(x=>x.id==='receiver-1');
+  receiver=r&&r.lat!=null&&r.lon!=null?[r.lat,r.lon]:null;
+
+  const key=JSON.stringify([receiver,state.settings.rings_km]);
+  if(key!==ringKey){
+   rings.clearLayers();
+   if(receiver){
+    L.circleMarker(receiver,{radius:6,color:'#61dafb'})
+     .bindPopup('Remote ID receiver').addTo(rings);
+    for(const km of state.settings.rings_km||[]){
+     L.circle(receiver,{radius:km*1000,color:'#61dafb',
+      weight:1,fill:false,dashArray:'5 5'}).addTo(rings);
+    }
+    if(!centered){map.setView(receiver,12);centered=true}
+   }
+   ringKey=key;
+  }
+
+  const live=flights.filter(f=>f.active&&!f.ended_at);
+  const located=live.filter(f=>
+   f.position_available!==0&&
+   Number.isFinite(f.lat)&&Number.isFinite(f.lon)&&
+   (f.lat!==0||f.lon!==0));
+
+  const ids=new Set(located.map(f=>f.id));
+  for(const [id,marker] of aircraft){
+   if(!ids.has(id)){
+    map.removeLayer(marker);aircraft.delete(id);
+    if(trails.has(id)){
+     map.removeLayer(trails.get(id));trails.delete(id);
+    }
+   }
+  }
+
+  for(const f of located){
+   const pos=[f.lat,f.lon];
+   const color=aircraftColors[f.classification]||aircraftColors.unresolved;
+
+   let marker=aircraft.get(f.id);
+   if(!marker){
+    marker=L.circleMarker(pos,{
+     radius:8,color,fillOpacity:.85,weight:2
+    }).addTo(map);
+    aircraft.set(f.id,marker);
+   }
+   marker.setLatLng(pos);
+   marker.setStyle({color});
+
+   marker.bindPopup(
+    '<b>'+esc(f.aircraft_name||f.uas_id||'Unknown aircraft')+'</b>'+
+    '<br>Classification: '+esc(f.classification||'unresolved')+
+    '<br>Status: '+esc(f.operational_state||'unknown')+
+    '<br>Reported height: '+esc(f.latest_height != null ? Math.round(f.latest_height * 3.28084)+' ft' : 'Unavailable')+
+    '<br>Aircraft serial number: '+esc(f.reported_id_type===1?f.uas_id||'Not received':'Not received')+
+    '<br>Operator ID: '+esc(f.operator_id||'Not received')+
+    '<br>Broadcast UAS ID: '+esc(f.uas_id||'Not received')+
+    '<br>Speed: '+(f.latest_speed!=null?Number(f.latest_speed).toFixed(1)+' m/s':'Unavailable')+
+    '<br>Heading: '+(f.latest_heading!=null&&f.latest_heading>=0&&f.latest_heading<360?f.latest_heading+'°':'Unavailable')+
+    '<br>Latitude: '+Number(f.lat).toFixed(7)+
+    '<br>Longitude: '+Number(f.lon).toFixed(7)+
+    '<br>RSSI: '+esc(f.rssi??'—')+' dBm'+
+    distanceBearing(f.lat,f.lon)
+   );
+
+   let trail=trails.get(f.id);
+   if(!trail){
+    trail=L.polyline([],{color,weight:2}).addTo(map);
+    trails.set(f.id,trail);
+   }
+   const pts=trail.getLatLngs();
+   const last=pts[pts.length-1];
+   if(!last||last.lat!==f.lat||last.lng!==f.lon){
+    trail.addLatLng(pos);
+    if(trail.getLatLngs().length>500)
+     trail.setStyle({color});
+    trail.setLatLngs(trail.getLatLngs().slice(-500));
+   }
+  }
+
+  document.getElementById('status').textContent=
+   (state.receiver.connected?'Receiver connected':'Receiver offline')+
+   ' · '+live.length+' detected · '+
+   (state.active_airborne??0)+' airborne · '+
+   located.length+' mapped';
+
+ }catch(e){
+  document.getElementById('status').textContent=e.message;
+  for(const marker of aircraft.values())map.removeLayer(marker);
+  for(const trail of trails.values())map.removeLayer(trail);
+  aircraft.clear();trails.clear();
+ }finally{busy=false}
+}
+
+document.getElementById('fit').onclick=()=>{
+ const points=[...aircraft.values()].map(x=>x.getLatLng());
+ if(receiver)points.push(receiver);
+ if(points.length)map.fitBounds(L.latLngBounds(points).pad(.2),
+ {maxZoom:15});
+};
+
+refresh();
+setInterval(refresh,3000);
+}
+</script>
+</body>
+</html>
