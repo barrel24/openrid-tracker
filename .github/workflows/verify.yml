@@ -13,7 +13,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install --only-binary=:all: -r requirements.txt
+      - run: |
+          python -m pip install --only-binary=:all: -r requirements.txt
       - run: python -m unittest discover -s tests -v
       - run: node tests/test_map.cjs
       - name: Audit exact installed application dependencies
